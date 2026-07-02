@@ -1,4 +1,4 @@
-from bot.ragUtils.groqCall import call_groq_with_retry
+from ragUtils.groqCall import call_groq_with_retry
 import json
 
 
@@ -15,7 +15,7 @@ def extract_vehicles_from_query(user_query):
             "role": "system",
             "content": (
                 "You are a vehicle extraction expert.\n"
-                "Extract ALL vehicles mentioned in the user query.\n"
+                "Extract ALL vehicles mentioned in the user query with no repetition.\n"
                 "Return ONLY a JSON array of vehicle strings.\n"
                 "Format: year + make + model (e.g., '2007 Toyota 4Runner')\n"
                 "If no vehicle is mentioned, return an empty array [].\n"

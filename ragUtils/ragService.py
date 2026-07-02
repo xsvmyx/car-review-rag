@@ -1,6 +1,6 @@
 from config import model, index
-from bot.ragUtils.groqPrompt import build_context, generate_response
-from bot.ragUtils.extractVehicles import extract_vehicles_from_query
+from ragUtils.groqPrompt import build_context, generate_response
+from ragUtils.extractVehicles import extract_vehicles_from_query
 
 
 
