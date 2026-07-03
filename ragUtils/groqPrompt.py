@@ -25,7 +25,7 @@ def build_context(filtered_matches):
 # Groq Response generation prompt with the context
 # -------------------------
 def generate_response(user_query, context, is_comparison):
-    """Génère la réponse avec Groq"""
+
     
     if is_comparison:
         task = (
@@ -55,10 +55,9 @@ def generate_response(user_query, context, is_comparison):
                 "2. If a problem is NOT mentioned in the reviews, DO NOT invent it.\n"
                 "3. If reviews are overwhelmingly positive, say so clearly.\n"
                 "4. If opinions differ, mention the disagreement.\n"
-                "5. If you do not have enough information to answer, reply exactly: I don't know about this.\n"
+     #           "5. CRITICAL: If the specific vehicle model from the user query is NOT mentioned in the reviews, reply that you don't know about this model as it is not present in my reviews and do NOT write anything else. Do NOT mention or summarize other models from the same brand to fill space.\n"
                 "6. Do NOT mention sources, datasets, or context explicitly.\n"
                 "7. Pay attention to the YEAR and MODEL in each review - use the exact vehicles asked about.\n"
-                
             )
         },
         {

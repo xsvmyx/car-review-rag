@@ -5,8 +5,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.graph.message import add_messages
 from config import model, index  
 from ragUtils.extractVehicles import extract_vehicles_from_query
-from ragUtils.ragService import build_context
-from ragUtils.groqPrompt import generate_response
+from ragUtils.groqPrompt import generate_response ,build_context
 from ragUtils.groqCall import call_groq_with_retry
 
 
@@ -24,6 +23,16 @@ class AgentState(TypedDict):
 def retrieve_node(state: AgentState):
     user_query = state["query"]
     vehicles = extract_vehicles_from_query(user_query)
+    
+    if not vehicles:
+        return {
+            "context": "NO_VEHICLE", 
+            "vehicles": [], 
+            "is_comparison": False, 
+            "loop_count": 0
+        }
+        
+   
     is_comparison = len(vehicles) > 1
     
     query_vector = model.encode(["query: " + user_query], normalize_embeddings=True)[0].tolist()
@@ -64,6 +73,7 @@ def generate_node(state: AgentState):
 def reflect_node(state: AgentState):
     context = state["context"]
     last_response = state["messages"][-1].content
+    vehicles = state.get("vehicles", [])  
     
     if last_response == "I don't know.":
         return {"feedback_status": "PASS", "feedback": ""}
@@ -73,19 +83,18 @@ def reflect_node(state: AgentState):
             "role": "system",
             "content": (
                 "You are a strict Quality Control Expert.\n"
-                "Audit the generated answer based ONLY on the provided REVIEWS.\n"
+                "Audit the generated answer based ONLY on the provided REVIEWS and the TARGET VEHICLES requested by the user.\n\n"
                 "Check these rules:\n"
                 "1. Does the answer include short user quotes (e.g., \"...\")? (Mandatory)\n"
                 "2. Did the answer invent any problems NOT mentioned in the REVIEWS?\n"
-                "3. CRITICAL: If the requested vehicle is missing from the REVIEWS, the answer must clearly state that no reviews were found for that specific model, rather than filling the answer with other models.\n\n"
-                
+                "3. CRITICAL: If a TARGET VEHICLE is missing from the REVIEWS, the answer must ONLY state that no reviews were found for that specific model. It is FORBIDDEN to fill, summarize, or talk about other models present in the context. If the answer talks about other models because the target is missing, mark 'passed': false.\n\n"
                 "Format output ONLY as a JSON object: {\"passed\": true/false, \"feedback\": \"reason\"}\n"
                 "Return ONLY JSON."
             )
         },
         {
             "role": "user",
-            "content": f"REVIEWS:\n{context}\n\nGENERATED ANSWER:\n{last_response}"
+            "content": f"TARGET VEHICLES REQUESTED: {vehicles}\n\nREVIEWS:\n{context}\n\nGENERATED ANSWER:\n{last_response}"
         }
     ]
     
@@ -95,13 +104,44 @@ def reflect_node(state: AgentState):
     
     try:
         result = json.loads(eval_output)
-
+        # ⚠️ TRÈS IMPORTANT : Il faut mettre à jour "feedback_status" dans le dictionnaire de retour 
+        # pour que should_continue puisse le lire correctement !
+        status = "FAIL" if not result.get("passed", True) else "PASS"
         return {
             "feedback": result.get("feedback", ""),
-            "feedback_status": "FAIL" if not result.get("passed", True) else "PASS"
+            "feedback_status": status
         }
     except:
-        return {"feedback": "", "feedback_status": "PASS"}
+        return {"feedback": "Failed to parse evaluation JSON", "feedback_status": "FAIL"}
+
+
+def fallback_node(state: AgentState):
+    user_query = state["query"]
+    print("\n*****FALLBACK****")
+    
+    prompt = [
+        {
+            "role": "system",
+            "content": (
+                "You are CarFinder, an advanced AI assistant specialized ONLY in exploring, summarizing, and comparing car reviews.\n"
+                "The user's input does not mention any car model, make, or automotive brand.\n"
+                "Politely remind them of your specialized purpose. Briefly explain what you can do "
+                "(e.g., analyze owner feedback, asking about pros/cons, compare models) and invite them to specify a vehicle model."
+            )
+        },
+        {"role": "user", "content": user_query}
+    ]
+    
+    response_text = call_groq_with_retry(
+        messages=prompt, model="llama-3.3-70b-versatile", temperature=0.7, max_tokens=300
+    )
+    
+
+    return {"messages": [AIMessage(content=response_text)], "loop_count": 3}
+
+
+
+
 
 
 def should_continue(state: AgentState):
@@ -110,35 +150,61 @@ def should_continue(state: AgentState):
         return "end"
         return "end"
     if state.get("feedback_status") == "FAIL":
-        print(f"❌ [LangGraph] Quality control failed: {state['feedback']}. Launching correction...")
+        print(f"❌ [LangGraph] Quality control failed ==> feedback: {state['feedback']}. Launching correction...")
         return "correct"
     print(f"✅ [LangGraph] Quality control passed! ==> feedback: {state.get('feedback', 'None')}")
     return "end"
+
+
+def route_after_retrieve(state: AgentState):
+    if state["context"] == "NO_VEHICLE":
+        return "fallback"
+    return "generate"
 
 
 
 # ========
 # Graph 
 # ========
+ 
+
+ 
 workflow = StateGraph(AgentState)
 
-
+ 
 workflow.add_node("retrieve", retrieve_node)
 workflow.add_node("generate", generate_node)
 workflow.add_node("reflect", reflect_node)
+workflow.add_node("fallback", fallback_node) 
 
 
-workflow.add_edge(START, "retrieve")
-workflow.add_edge("retrieve", "generate")
+workflow.set_entry_point("retrieve")
+
+
+workflow.add_conditional_edges(
+    "retrieve",
+    route_after_retrieve,
+    {
+        "fallback": "fallback",
+        "generate": "generate"
+    }
+)
+
+
 workflow.add_edge("generate", "reflect")
+
+
 workflow.add_conditional_edges(
     "reflect",
     should_continue,
     {
-        "correct": "generate", 
-        "end": END             
+        "correct": "generate",
+        "end": END
     }
 )
+
+
+workflow.add_edge("fallback", END)
 
 
 car_agent = workflow.compile()
