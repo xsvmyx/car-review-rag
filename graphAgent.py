@@ -36,7 +36,7 @@ def retrieve_node(state: AgentState):
     is_comparison = len(vehicles) > 1
     
     query_vector = model.encode(["query: " + user_query], normalize_embeddings=True)[0].tolist()
-    results = index.query(vector=query_vector, top_k=5, include_metadata=True)
+    results = index.query(vector=query_vector, top_k=4, include_metadata=True,threshold=0.68)
     filtered_matches = [m for m in results.matches if m.score >= 0.65]
     
     if not filtered_matches:
@@ -79,16 +79,21 @@ def reflect_node(state: AgentState):
         return {"feedback_status": "PASS", "feedback": ""}
 
     eval_messages = [
-        {
+     {
             "role": "system",
             "content": (
                 "You are a strict Quality Control Expert.\n"
                 "Audit the generated answer based ONLY on the provided REVIEWS and the TARGET VEHICLES requested by the user.\n\n"
-                "Check these rules:\n"
-                "1. Does the answer include short user quotes (e.g., \"...\")? (Mandatory)\n"
+                "Check these rules strictly:\n"
+                "1. Does the answer include short user quotes (e.g., \"...\")? (Mandatory if the target vehicle is discussed)\n"
                 "2. Did the answer invent any problems NOT mentioned in the REVIEWS?\n"
-                "3. CRITICAL: If a TARGET VEHICLE is missing from the REVIEWS, the answer must ONLY state that no reviews were found for that specific model. It is FORBIDDEN to fill, summarize, or talk about other models present in the context. If the answer talks about other models because the target is missing, mark 'passed': false.\n\n"
-                "Format output ONLY as a JSON object: {\"passed\": true/false, \"feedback\": \"reason\"}\n"
+    
+                "3. CRITICAL: If a TARGET VEHICLE is missing from the REVIEWS, the answer MUST ONLY state that no reviews or information were found for that specific model. It is FORBIDDEN to summarize, describe, list strengths/problems, or provide quotes for ANY other models (like Ford Fiesta, etc.) that happen to be in the context. If the target is missing but the answer still reviews a different model to fill space, you MUST mark 'passed': false."
+                #
+                "4. IF THE TARGET VEHICLE IS NOT IN THE REVIEWS , MENTION IT ONLY IF THE NAMES ARE CLOSE ENOUGH OR SAME BRAND Ex: Lamborghini Estoque and Range Rover Evoque"
+                #"4. IF THE TARGET VEHICLE IS MISSING, the bot must NOT summarize other models. However, it is allowed to add ONE short sentence listing what models from the same brand are available. Example: 'I don't have reviews for the Ford Mondeo ST220. However, I do have reviews for the Ford Fiesta ST.' If the bot goes beyond this and starts giving quotes or listing strengths of the Fiesta, mark 'passed': false."
+                "\n\nFormat output ONLY as a JSON object: {\"passed\": true/false, \"feedback\": \"reason\"}\n"
+
                 "Return ONLY JSON."
             )
         },
@@ -123,7 +128,7 @@ def fallback_node(state: AgentState):
         {
             "role": "system",
             "content": (
-                "You are CarFinder, an advanced AI assistant specialized ONLY in exploring, summarizing, and comparing car reviews.\n"
+                "You are CarReviewer, an advanced AI assistant specialized ONLY in exploring, summarizing, and comparing car reviews.\n"
                 "The user's input does not mention any car model, make, or automotive brand.\n"
                 "Politely remind them of your specialized purpose. Briefly explain what you can do "
                 "(e.g., analyze owner feedback, asking about pros/cons, compare models) and invite them to specify a vehicle model."
