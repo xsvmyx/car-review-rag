@@ -3,7 +3,7 @@ from typing import Annotated, List, TypedDict
 from langchain_core.messages import BaseMessage, AIMessage
 from langgraph.graph import StateGraph, START, END
 from langgraph.graph.message import add_messages
-from config import model, index  
+from config import model, index  , LLM 
 from ragUtils.extractVehicles import extract_vehicles_from_query
 from ragUtils.groqPrompt import generate_response ,build_context
 from ragUtils.groqCall import call_groq_with_retry
@@ -91,8 +91,7 @@ def reflect_node(state: AgentState):
                 "3. CRITICAL: If a TARGET VEHICLE is missing from the REVIEWS, the answer MUST ONLY state that no reviews or information were found for that specific model. It is FORBIDDEN to summarize, describe, list strengths/problems, or provide quotes for ANY other models (like Ford Fiesta, etc.) that happen to be in the context. If the target is missing but the answer still reviews a different model to fill space, you MUST mark 'passed': false."
                 #
                 "4. IF THE TARGET VEHICLE IS NOT IN THE REVIEWS , MENTION IT ONLY IF THE NAMES ARE CLOSE ENOUGH OR SAME BRAND Ex: Lamborghini Estoque and Range Rover Evoque"
-                #"4. IF THE TARGET VEHICLE IS MISSING, the bot must NOT summarize other models. However, it is allowed to add ONE short sentence listing what models from the same brand are available. Example: 'I don't have reviews for the Ford Mondeo ST220. However, I do have reviews for the Ford Fiesta ST.' If the bot goes beyond this and starts giving quotes or listing strengths of the Fiesta, mark 'passed': false."
-                "\n\nFormat output ONLY as a JSON object: {\"passed\": true/false, \"feedback\": \"reason\"}\n"
+             "\n\nFormat output ONLY as a JSON object: {\"passed\": true/false, \"feedback\": \"reason\"}\n"
 
                 "Return ONLY JSON."
             )
@@ -102,9 +101,9 @@ def reflect_node(state: AgentState):
             "content": f"TARGET VEHICLES REQUESTED: {vehicles}\n\nREVIEWS:\n{context}\n\nGENERATED ANSWER:\n{last_response}"
         }
     ]
-    
+        
     eval_output = call_groq_with_retry(
-        messages=eval_messages, model="llama-3.3-70b-versatile", temperature=0, max_tokens=200
+        messages=eval_messages, model=LLM, temperature=0, max_tokens=200
     )
     
     try:
@@ -138,7 +137,7 @@ def fallback_node(state: AgentState):
     ]
     
     response_text = call_groq_with_retry(
-        messages=prompt, model="llama-3.3-70b-versatile", temperature=0.7, max_tokens=300
+        messages=prompt, model=LLM , temperature=0.7, max_tokens=300
     )
     
 

@@ -1,5 +1,5 @@
 from ragUtils.groqCall import call_groq_with_retry
-
+from config import LLM
 
 # -------------------------
 # Prepare the context for Groq response generation
@@ -68,7 +68,7 @@ def generate_response(user_query, context, is_comparison):
     
     return call_groq_with_retry(
         messages=messages,
-        model="llama-3.3-70b-versatile",
+        model=LLM,
         temperature=0.1,
         max_tokens=800
     )

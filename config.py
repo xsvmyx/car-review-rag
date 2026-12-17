@@ -23,7 +23,7 @@ client = Groq(api_key=GROQ_KEYS[current_key_index])
 #Bot keys
 TOKEN = os.getenv("TOKEN")
 GUILD_ID = int(os.getenv("GUILD_ID"))
-
+LLM = os.getenv("MODEL")
 
 print(f"✅ {len(GROQ_KEYS)} clés Groq disponibles")
 
